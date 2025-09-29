@@ -1,0 +1,98 @@
+version: '3.8'
+
+services:
+  # Database service
+  database:
+    image: mysql:8.0
+    container_name: crm_database
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_DATABASE: crm_400
+      MYSQL_USER: crm_user
+      MYSQL_PASSWORD: crm_password
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./server/src/migrations/schema.sql:/docker-entrypoint-initdb.d/schema.sql
+    networks:
+      - crm_network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      timeout: 20s
+      retries: 10
+
+  # Alternative PostgreSQL database (comment out MySQL above if using this)
+  # database:
+  #   image: postgres:15-alpine
+  #   container_name: crm_database
+  #   restart: unless-stopped
+  #   environment:
+  #     POSTGRES_DB: crm_400
+  #     POSTGRES_USER: crm_user
+  #     POSTGRES_PASSWORD: crm_password
+  #   ports:
+  #     - "5432:5432"
+  #   volumes:
+  #     - postgres_data:/var/lib/postgresql/data
+  #     - ./server/src/migrations/schema.sql:/docker-entrypoint-initdb.d/schema.sql
+  #   networks:
+  #     - crm_network
+  #   healthcheck:
+  #     test: ["CMD-SHELL", "pg_isready -U crm_user -d crm_400"]
+  #     interval: 10s
+  #     timeout: 5s
+  #     retries: 5
+
+  # Application service
+  app:
+    build: .
+    container_name: crm_app
+    restart: unless-stopped
+    ports:
+      - "3001:3001"
+    environment:
+      - NODE_ENV=production
+      - DB_TYPE=mysql
+      - DB_HOST=database
+      - DB_PORT=3306
+      - DB_NAME=crm_400
+      - DB_USER=crm_user
+      - DB_PASSWORD=crm_password
+      - JWT_SECRET=your-super-secret-jwt-key-change-this-in-production
+      - JWT_EXPIRES_IN=24h
+      - FRONTEND_URL=http://localhost:3001
+    depends_on:
+      database:
+        condition: service_healthy
+    networks:
+      - crm_network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3001/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Optional: Redis for session storage/caching
+  redis:
+    image: redis:7-alpine
+    container_name: crm_redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    networks:
+      - crm_network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  mysql_data:
+  # postgres_data:  # Uncomment if using PostgreSQL
+
+networks:
+  crm_network:
+    driver: bridge

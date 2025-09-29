@@ -1,0 +1,72 @@
+version: '3.8'
+
+services:
+  # Database service (same as production)
+  database:
+    image: mysql:8.0
+    container_name: crm_database_dev
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_DATABASE: crm_400
+      MYSQL_USER: crm_user
+      MYSQL_PASSWORD: crm_password
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data_dev:/var/lib/mysql
+      - ./server/src/migrations/schema.sql:/docker-entrypoint-initdb.d/schema.sql
+    networks:
+      - crm_network_dev
+
+  # Development backend service
+  backend:
+    build:
+      context: ./server
+      dockerfile: Dockerfile.dev
+    container_name: crm_backend_dev
+    restart: unless-stopped
+    ports:
+      - "3001:3001"
+    environment:
+      - NODE_ENV=development
+      - DB_TYPE=mysql
+      - DB_HOST=database
+      - DB_PORT=3306
+      - DB_NAME=crm_400
+      - DB_USER=crm_user
+      - DB_PASSWORD=crm_password
+      - JWT_SECRET=dev-jwt-secret
+      - JWT_EXPIRES_IN=24h
+      - FRONTEND_URL=http://localhost:5173
+    volumes:
+      - ./server:/app
+      - /app/node_modules
+    depends_on:
+      - database
+    networks:
+      - crm_network_dev
+
+  # Development frontend service
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    container_name: crm_frontend_dev
+    restart: unless-stopped
+    ports:
+      - "5173:5173"
+    environment:
+      - VITE_API_URL=http://localhost:3001/api
+    volumes:
+      - .:/app
+      - /app/node_modules
+    networks:
+      - crm_network_dev
+
+volumes:
+  mysql_data_dev:
+
+networks:
+  crm_network_dev:
+    driver: bridge
